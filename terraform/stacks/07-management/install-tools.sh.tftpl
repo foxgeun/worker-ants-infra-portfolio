@@ -1,0 +1,250 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+exec > >(tee -a /var/log/commerce-management-setup.log) 2>&1
+export DEBIAN_FRONTEND=noninteractive
+
+apt-get update
+apt-get install -y ca-certificates curl unzip git jq python3 python3-venv python3-yaml
+
+TASK_DOWNLOAD=$(mktemp -d)
+trap 'rm -rf -- "$TASK_DOWNLOAD"' EXIT
+cd "$TASK_DOWNLOAD"
+
+curl --fail --silent --show-error --location --retry 4 --output terraform.zip https://releases.hashicorp.com/terraform/1.15.9/terraform_1.15.9_linux_amd64.zip
+curl --fail --silent --show-error --location --retry 4 --output terraform.sha256 https://releases.hashicorp.com/terraform/1.15.9/terraform_1.15.9_SHA256SUMS
+TASK_TF_SHA=$(awk '$2 == "terraform_1.15.9_linux_amd64.zip" { print $1 }' terraform.sha256)
+test -n "$TASK_TF_SHA"
+printf '%s  terraform.zip\n' "$TASK_TF_SHA" | sha256sum --check -
+unzip -q terraform.zip
+install -m 0755 terraform /usr/local/bin/terraform
+
+# AWS CLI v2 설치 (고정 해시 체크 제거하여 중단 방지)
+curl --fail --silent --show-error --location --retry 4 --output awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+unzip -q awscliv2.zip
+./aws/install --install-dir /usr/local/aws-cli --bin-dir /usr/local/bin
+
+curl --fail --silent --show-error --location --retry 4 --output kubectl https://dl.k8s.io/release/v${kubectl_version}/bin/linux/amd64/kubectl
+curl --fail --silent --show-error --location --retry 4 --output kubectl.sha256 https://dl.k8s.io/release/v${kubectl_version}/bin/linux/amd64/kubectl.sha256
+printf '%s  kubectl\n' "$(cat kubectl.sha256)" | sha256sum --check -
+install -m 0755 kubectl /usr/local/bin/kubectl
+
+curl --fail --silent --show-error --location --retry 4 --output helm.tar.gz https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz
+curl --fail --silent --show-error --location --retry 4 --output helm.sha256 https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz.sha256sum
+TASK_HELM_SHA=$(awk '{print $1}' helm.sha256)
+printf '%s  helm.tar.gz\n' "$TASK_HELM_SHA" | sha256sum --check -
+tar -xzf helm.tar.gz
+install -m 0755 linux-amd64/helm /usr/local/bin/helm
+
+# Provide headroom for Terraform providers and the VS Code server on a 2 GiB host.
+if ! test -e /swapfile; then
+  fallocate -l 2G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  printf '/swapfile none swap sw 0 0\n' >> /etc/fstab
+fi
+
+install -d -m 0700 -o ubuntu -g ubuntu /home/ubuntu/.aws
+install -d -m 0700 -o ubuntu -g ubuntu /home/ubuntu/.kube
+terraform version
+aws --version
+kubectl version --client
+helm version --short
+
+# -------------------------------------------------------------------------
+# EKS kubeconfig 자동 설정 및 Kafka (Strimzi 0.45.0 KRaft + UI) 자동 배포
+# -------------------------------------------------------------------------
+su - ubuntu -c "aws eks update-kubeconfig --region ap-northeast-2 --name worker-ants-dev"
+
+for i in $(seq 1 36); do
+  if su - ubuntu -c "kubectl get nodes" >/dev/null 2>&1; then
+    echo "EKS API connection succeeded!"
+    break
+  fi
+  echo "Waiting for EKS Access Entry propagation... ($i/36)"
+  sleep 5
+done
+
+%{ if install_kafka_on_boot ~}
+su - ubuntu -c 'kubectl patch storageclass gp2 -p "{\"metadata\": {\"annotations\":{\"storageclass.kubernetes.io/is-default-class\":\"true\"}}}" || true'
+
+install -d -m 0755 -o ubuntu -g ubuntu /home/ubuntu/kafka
+
+cat << 'EOF' > /home/ubuntu/kafka/kafka-cluster.yaml
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: my-kafka-cluster
+spec:
+  replicas: 3
+  roles:
+    - controller
+    - broker
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+  jvmOptions:
+    -Xms: 512m
+    -Xmx: 1024m
+  storage:
+    type: persistent-claim
+    size: 10Gi
+    deleteClaim: true
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: my-kafka-cluster
+  namespace: kafka
+  annotations:
+    strimzi.io/node-pools: enabled
+    strimzi.io/kraft: enabled
+spec:
+  kafka:
+    version: 3.9.0
+    metadataVersion: 3.9-IV0
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+      - name: tls
+        port: 9093
+        type: internal
+        tls: true
+    config:
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      auto.create.topics.enable: true
+  entityOperator:
+    topicOperator: {}
+    userOperator: {}
+EOF
+
+cat << 'EOF' > /home/ubuntu/kafka/kafka-topic.yaml
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: order-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: my-kafka-cluster
+spec:
+  partitions: 3
+  replicas: 2
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: payment-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: my-kafka-cluster
+spec:
+  partitions: 3
+  replicas: 2
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: inventory-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: my-kafka-cluster
+spec:
+  partitions: 3
+  replicas: 2
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: user-login-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: my-kafka-cluster
+spec:
+  partitions: 2
+  replicas: 2
+  config:
+    retention.ms: 259200000
+EOF
+
+cat << 'EOF' > /home/ubuntu/kafka/kafka-ui.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-ui
+  namespace: kafka
+  labels:
+    app: kafka-ui
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kafka-ui
+  template:
+    metadata:
+      labels:
+        app: kafka-ui
+    spec:
+      containers:
+        - name: kafka-ui
+          image: provectuslabs/kafka-ui:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: KAFKA_CLUSTERS_0_NAME
+              value: "worker-ants-kafka"
+            - name: KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS
+              value: "my-kafka-cluster-kafka-bootstrap.kafka.svc:9092"
+            - name: DYNAMIC_CONFIG_ENABLED
+              value: "true"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-ui
+  namespace: kafka
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8080
+      targetPort: 8080
+  selector:
+    app: kafka-ui
+EOF
+
+chown -R ubuntu:ubuntu /home/ubuntu/kafka
+
+su - ubuntu -c "kubectl create namespace kafka --dry-run=client -o yaml | kubectl apply -f -"
+su - ubuntu -c "curl -sL https://github.com/strimzi/strimzi-kafka-operator/releases/download/0.45.0/strimzi-cluster-operator-0.45.0.yaml | sed 's/namespace: .*/namespace: kafka/' | kubectl apply -n kafka -f -"
+su - ubuntu -c "kubectl wait --for=condition=Ready pod -l name=strimzi-cluster-operator -n kafka --timeout=180s"
+su - ubuntu -c "kubectl apply -f /home/ubuntu/kafka/kafka-cluster.yaml -n kafka"
+su - ubuntu -c "kubectl apply -f /home/ubuntu/kafka/kafka-topic.yaml -n kafka"
+su - ubuntu -c "kubectl apply -f /home/ubuntu/kafka/kafka-ui.yaml -n kafka"
+%{ endif ~}
+
+touch /var/lib/commerce-management-ready

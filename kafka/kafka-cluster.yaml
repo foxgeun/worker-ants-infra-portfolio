@@ -1,0 +1,112 @@
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: my-kafka-cluster
+spec:
+  replicas: 3
+  roles:
+    - controller
+    - broker
+
+  template:
+    pod:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: "workload-type"
+                    operator: In
+                    values:
+                      - "stateful"
+                      
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  strimzi.io/cluster: my-kafka-cluster
+                  strimzi.io/name: my-kafka-cluster-kafka
+              topologyKey: kubernetes.io/hostname
+
+      tolerations:
+        - key: "workload-type"
+          operator: "Equal"
+          value: "stateful"
+          effect: "NoSchedule"
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+  jvmOptions:
+    -Xms: 512m
+    -Xmx: 1024m
+  storage:
+    type: persistent-claim
+    size: 10Gi
+    # EKS 복구 후 새 PVC를 생성합니다. 이전 EBS ID나 스냅샷을 지정하지 않습니다.
+    class: gp2
+    deleteClaim: true
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: my-kafka-cluster
+  namespace: kafka
+  annotations:
+    strimzi.io/node-pools: enabled
+    strimzi.io/kraft: enabled
+spec:
+  kafka:
+    version: 3.9.0
+    metadataVersion: 3.9-IV0
+
+    # 💡 [추가된 부분] JMX 메트릭을 Prometheus 포맷으로 노출하는 설정
+    metricsConfig:
+      type: jmxPrometheusExporter
+      valueFrom:
+        configMapKeyRef:
+          name: kafka-metrics
+          key: kafka-metrics-config.yml
+
+    authorization:
+      type: simple
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+        authentication:
+          type: scram-sha-512
+      - name: tls
+        port: 9093
+        type: internal
+        tls: true
+    config:
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      auto.create.topics.enable: true
+  entityOperator:
+    topicOperator: {}
+    userOperator: {}
+  # Broker JMX와 별도로 consumer group의 offset/lag를 수집합니다.
+  # 기존 kafka-cluster-metrics PodMonitor가 같은 cluster 라벨/포트로 수집합니다.
+  kafkaExporter:
+    groupRegex: ".*"
+    topicRegex: ".*"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 128Mi

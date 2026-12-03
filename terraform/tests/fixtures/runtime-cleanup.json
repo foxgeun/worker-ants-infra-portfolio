@@ -1,0 +1,234 @@
+{
+  "context": {
+    "account": "123456789012",
+    "cluster": "worker-ants-dev",
+    "vpc": "vpc-123abc",
+    "owned_instances": [
+      "i-123abc"
+    ],
+    "owned_groups": [
+      "sg-123abc"
+    ],
+    "databases": [],
+    "instances": [
+      {
+        "InstanceId": "i-0123456789abcdef0",
+        "VpcId": "vpc-123abc",
+        "State": {
+          "Name": "running"
+        },
+        "RootDeviceName": "/dev/xvda",
+        "Tags": [
+          {
+            "Key": "karpenter.sh/nodepool",
+            "Value": "default"
+          },
+          {
+            "Key": "kubernetes.io/cluster/worker-ants-dev",
+            "Value": "owned"
+          }
+        ],
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "VolumeId": "vol-0123456789abcdef1",
+              "DeleteOnTermination": true
+            }
+          }
+        ]
+      },
+      {
+        "InstanceId": "i-123abc",
+        "VpcId": "vpc-123abc",
+        "State": {
+          "Name": "running"
+        },
+        "RootDeviceName": "/dev/xvda",
+        "Tags": [],
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "VolumeId": "vol-bastion-root",
+              "DeleteOnTermination": true
+            }
+          }
+        ]
+      }
+    ],
+    "volumes": [
+      {
+        "VolumeId": "vol-0123456789abcdef0",
+        "State": "in-use",
+        "AvailabilityZone": "ap-northeast-2a",
+        "Size": 10,
+        "CreateTime": "2026-10-22T00:00:00Z",
+        "Tags": [
+          {
+            "Key": "KubernetesCluster",
+            "Value": "worker-ants-dev"
+          },
+          {
+            "Key": "ebs.csi.aws.com/cluster-name",
+            "Value": "worker-ants-dev"
+          },
+          {
+            "Key": "kubernetes.io/cluster/worker-ants-dev",
+            "Value": "owned"
+          },
+          {
+            "Key": "kubernetes.io/created-for/pvc/namespace",
+            "Value": "kafka"
+          },
+          {
+            "Key": "kubernetes.io/created-for/pvc/name",
+            "Value": "data-my-kafka-cluster-dual-role-0"
+          },
+          {
+            "Key": "kubernetes.io/created-for/pv/name",
+            "Value": "pvc-12345678-1234-1234-1234-123456789012"
+          },
+          {
+            "Key": "CSIVolumeName",
+            "Value": "pvc-12345678-1234-1234-1234-123456789012"
+          }
+        ],
+        "Attachments": [
+          {
+            "InstanceId": "i-0123456789abcdef0"
+          }
+        ]
+      }
+    ],
+    "load_balancers": [
+      {
+        "LoadBalancerArn": "arn:aws:elasticloadbalancing:ap-northeast-2:123456789012:loadbalancer/app/test/0123",
+        "VpcId": "vpc-123abc",
+        "Tags": [
+          {
+            "Key": "elbv2.k8s.aws/cluster",
+            "Value": "worker-ants-dev"
+          },
+          {
+            "Key": "ingress.k8s.aws/stack",
+            "Value": "worker-ants-shared-alb"
+          }
+        ]
+      }
+    ],
+    "security_groups": [
+      {
+        "GroupId": "sg-123abc",
+        "GroupName": "base-group",
+        "VpcId": "vpc-123abc",
+        "OwnerId": "123456789012",
+        "Tags": [],
+        "IpPermissions": [],
+        "IpPermissionsEgress": []
+      },
+      {
+        "GroupId": "sg-runtime",
+        "GroupName": "k8s-runtime",
+        "VpcId": "vpc-123abc",
+        "OwnerId": "123456789012",
+        "Tags": [
+          {
+            "Key": "elbv2.k8s.aws/cluster",
+            "Value": "worker-ants-dev"
+          }
+        ],
+        "IpPermissions": [],
+        "IpPermissionsEgress": []
+      }
+    ]
+  },
+  "plan": {
+    "version": 1,
+    "account": "123456789012",
+    "cluster": "worker-ants-dev",
+    "vpc": "vpc-123abc",
+    "objects": {
+      "applications.argoproj.io": [
+        {
+          "name": "ant-backend-app",
+          "namespace": "argocd",
+          "uid": "uid-ant-backend-app",
+          "spec_sha256": "3960a25e026af5e4787921c5a1a87128e8b8e5614d307bd85629379e79f27377"
+        }
+      ],
+      "ingresses": [
+        {
+          "name": "backend",
+          "namespace": "backend",
+          "uid": "uid-backend",
+          "spec_sha256": "bf9c4b71a44f5ffe17a8c4e6c71dd473fdafcc108c906c9c014354b1b54d5dcf"
+        }
+      ],
+      "services": [],
+      "kafkas.kafka.strimzi.io": [
+        {
+          "name": "my-kafka-cluster",
+          "namespace": "kafka",
+          "uid": "uid-my-kafka-cluster",
+          "spec_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ],
+      "pvc": [
+        {
+          "name": "data-my-kafka-cluster-dual-role-0",
+          "namespace": "kafka",
+          "uid": "uid-data-my-kafka-cluster-dual-role-0",
+          "spec_sha256": "4c333620de3e7685dd6569b591f6d8f7235616c269202edcbdc6d3c578a818e2"
+        }
+      ],
+      "pv": [
+        {
+          "name": "pvc-12345678-1234-1234-1234-123456789012",
+          "namespace": "",
+          "uid": "uid-pvc-12345678-1234-1234-1234-123456789012",
+          "spec_sha256": "af514b1b633ceb20d72e9c09b2a8601695bfd6c8d1a9979877953c583ad0a248"
+        }
+      ],
+      "nodepools.karpenter.sh": [
+        {
+          "name": "default",
+          "namespace": "",
+          "uid": "uid-default",
+          "spec_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ],
+      "nodeclaims.karpenter.sh": [
+        {
+          "name": "default-abc",
+          "namespace": "",
+          "uid": "uid-default-abc",
+          "spec_sha256": "0d2a892c76f7e47a9211e5e081ab567b4bc2d90c8e3482b4eb087d34d74ce606"
+        }
+      ]
+    },
+    "volumes": [
+      {
+        "id": "vol-0123456789abcdef0",
+        "namespace": "kafka",
+        "claim": "data-my-kafka-cluster-dual-role-0",
+        "pv": "pvc-12345678-1234-1234-1234-123456789012",
+        "created": "2026-10-22T00:00:00Z",
+        "size": 10,
+        "az": "ap-northeast-2a"
+      }
+    ],
+    "instances": [
+      "i-0123456789abcdef0"
+    ],
+    "load_balancers": [
+      "arn:aws:elasticloadbalancing:ap-northeast-2:123456789012:loadbalancer/app/test/0123"
+    ],
+    "groups": [
+      {
+        "id": "sg-runtime",
+        "name": "k8s-runtime"
+      }
+    ]
+  }
+}

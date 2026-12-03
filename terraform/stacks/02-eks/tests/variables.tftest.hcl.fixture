@@ -1,0 +1,68 @@
+run "rejects_world_open_public_endpoint" {
+  command = plan
+
+  variables {
+    account_id                = "123456789012"
+    state_bucket              = "example-terraform-state"
+    kubernetes_version        = "1.35"
+    admin_role_arns           = ["arn:aws:iam::123456789012:role/EksAdministrators"]
+    admin_public_access_cidrs = ["0.0.0.0/0"]
+  }
+
+  expect_failures = [var.admin_public_access_cidrs]
+}
+
+run "rejects_malformed_public_cidr" {
+  command = plan
+
+  variables {
+    account_id                = "123456789012"
+    state_bucket              = "example-terraform-state"
+    kubernetes_version        = "1.35"
+    admin_role_arns           = ["arn:aws:iam::123456789012:role/EksAdministrators"]
+    admin_public_access_cidrs = ["not-a-cidr"]
+  }
+
+  expect_failures = [var.admin_public_access_cidrs]
+}
+
+run "rejects_non_role_administrator_principal" {
+  command = plan
+
+  variables {
+    account_id                = "123456789012"
+    state_bucket              = "example-terraform-state"
+    kubernetes_version        = "1.35"
+    admin_role_arns           = ["arn:aws:iam::123456789012:user/not-a-role"]
+    admin_public_access_cidrs = ["203.0.113.10/32"]
+  }
+
+  expect_failures = [var.admin_role_arns]
+}
+
+run "rejects_overlapping_administrator_and_viewer_roles" {
+  command = plan
+
+  variables {
+    account_id                = "123456789012"
+    state_bucket              = "example-terraform-state"
+    kubernetes_version        = "1.35"
+    admin_role_arns           = ["arn:aws:iam::123456789012:role/EksOperators"]
+    viewer_role_arns          = ["arn:aws:iam::123456789012:role/EksOperators"]
+    admin_public_access_cidrs = ["203.0.113.10/32"]
+  }
+
+  expect_failures = [var.viewer_role_arns]
+}
+
+run "allows_private_only_api_without_public_cidrs" {
+  command = plan
+
+  variables {
+    account_id             = "123456789012"
+    state_bucket           = "example-terraform-state"
+    kubernetes_version     = "1.35"
+    endpoint_public_access = false
+    admin_role_arns        = ["arn:aws:iam::123456789012:role/EksAdministrators"]
+  }
+}

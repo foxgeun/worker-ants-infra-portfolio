@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+dnf -y install tar gzip python3 util-linux
+command -v aws
+command -v curl
+systemctl enable --now amazon-ssm-agent
+id k6 >/dev/null 2>&1 || useradd --system --create-home --shell /sbin/nologin k6
+install -d -m 755 /opt/worker-ants-k6 /etc/worker-ants-k6
+install -d -m 700 -o k6 -g k6 /var/lib/worker-ants-k6 /var/lib/worker-ants-k6/results
+TEMP_DIR=$(mktemp -d)
+trap 'rm -f "$TEMP_DIR/k6.tar.gz" "$TEMP_DIR/files.json"; rm -rf "$TEMP_DIR/k6-v2.3.0-linux-amd64"; rmdir "$TEMP_DIR"' EXIT
+curl --fail --location --retry 3 --proto '=https' --tlsv1.2 -o "$TEMP_DIR/k6.tar.gz" https://github.com/grafana/k6/releases/download/v2.3.0/k6-v2.3.0-linux-amd64.tar.gz
+printf '%s  %s\n' '${k6_sha256}' "$TEMP_DIR/k6.tar.gz" | sha256sum --check --strict
+tar -xzf "$TEMP_DIR/k6.tar.gz" -C "$TEMP_DIR"
+install -m 755 "$TEMP_DIR/k6-v2.3.0-linux-amd64/k6" /usr/local/bin/k6
+printf '%s' '${files_json_gzip_b64}' | base64 --decode | gzip --decompress > "$TEMP_DIR/files.json"
+python3 - "$TEMP_DIR/files.json" <<'PY'
+import json,pathlib,sys
+root=pathlib.Path('/opt/worker-ants-k6')
+for name,content in json.load(open(sys.argv[1])).items():
+ assert name in {'config.js','flows.js','test.js','run.sh'}
+ (root/name).write_bytes(content.encode('utf-8'))
+PY
+chmod 755 /opt/worker-ants-k6/run.sh
+chmod 644 /opt/worker-ants-k6/*.js
+printf '%s' '${config_json_b64}' | base64 --decode > /etc/worker-ants-k6/config.json
+chmod 644 /etc/worker-ants-k6/config.json
+k6 version
+touch /var/lib/worker-ants-k6/ready
+# No scenario, service, timer, provisioner or automatic test is started here.

@@ -1,0 +1,5 @@
+bucket       = "replace-with-existing-state-bucket"
+key          = "infra-project/dev/management.tfstate"
+region       = "ap-northeast-2"
+encrypt      = true
+use_lockfile = true

@@ -1,0 +1,5 @@
+bucket       = "infra-project-dev-123456789012-tfstate"
+key          = "infra-project/dev/bootstrap.tfstate"
+region       = "ap-northeast-2"
+encrypt      = true
+use_lockfile = true

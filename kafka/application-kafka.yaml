@@ -1,0 +1,20 @@
+spring:
+  kafka:
+    bootstrap-servers: my-kafka-cluster-kafka-bootstrap.kafka.svc:9092
+    properties:
+      security.protocol: SASL_PLAINTEXT
+      sasl.mechanism: SCRAM-SHA-512
+      # --- 환경 변수를 통해 인증 정보를 주입받도록 설정 ---
+      sasl.jaas.config: ${KAFKA_JAAS_CONFIG}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        enable.idempotence: true
+    consumer:
+      group-id: mall-order-group
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "*"
+        auto-offset-reset: earliest

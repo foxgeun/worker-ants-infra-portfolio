@@ -1,0 +1,8 @@
+# Replace with the project account ID. This is not an access key.
+account_id   = "123456789012"
+project_name = "infra-project"
+environment  = "dev"
+
+# Optional: existing individual IAM principals trusted to assume the EKS admin role.
+# Use the resulting eks_admin_role_arn in stacks/02-eks admin_role_arns.
+# eks_admin_principal_arns = ["arn:aws:iam::123456789012:user/your-admin"]

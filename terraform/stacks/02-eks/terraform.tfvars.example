@@ -1,0 +1,20 @@
+# Use an account ID that you are explicitly authorized to manage.
+account_id         = "123456789012"
+state_bucket       = "replace-with-terraform-state-bucket"
+kubernetes_version = "1.35" # Verify EKS support in ap-northeast-2 before apply.
+
+# The public endpoint is restricted to operator egress addresses. Set
+# endpoint_public_access = false for a private-only endpoint; then this list may be omitted.
+admin_public_access_cidrs = ["203.0.113.10/32"]
+
+# Role principals only; do not use IAM user, root, or STS assumed-role ARNs.
+admin_role_arns = ["arn:aws:iam::123456789012:role/EksAdministrators"]
+viewer_role_arns = []
+
+# Pin only reviewed compatible versions. Omitted keys use EKS's default-compatible
+# version while addons keep most_recent = false.
+addon_version_overrides = {
+}
+
+# Review On-Demand capacity and cost before applying.
+system_node_instance_types = ["m6i.large"]

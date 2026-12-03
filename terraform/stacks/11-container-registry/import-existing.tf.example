@@ -1,0 +1,7 @@
+# Activate ONLY during the reviewed migration in README.md.
+# Existing repositories must be imported, never deleted and recreated.
+import {
+  for_each = local.ecr_repos
+  to       = aws_ecr_repository.app_repos[each.key]
+  id       = each.key
+}

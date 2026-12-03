@@ -1,0 +1,6 @@
+# Copy to backend.hcl and use it only with terraform init -backend-config=backend.hcl.
+bucket       = "replace-with-terraform-state-bucket"
+key          = "infra-project/dev/eks.tfstate"
+region       = "ap-northeast-2"
+encrypt      = true
+use_lockfile = true

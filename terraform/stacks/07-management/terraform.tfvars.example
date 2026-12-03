@@ -1,0 +1,10 @@
+account_id        = "123456789012"
+project_name      = "infra-project"
+environment       = "dev"
+network_state_key = "infra-project/dev/network.tfstate"
+eks_state_key     = "infra-project/dev/eks.tfstate"
+state_bucket      = "replace-with-existing-state-bucket"
+ami_id            = "ami-00000000000000000"
+ssh_public_key    = "ssh-ed25519 REPLACE_WITH_YOUR_PUBLIC_KEY"
+ssh_allowed_cidrs = ["203.0.113.10/32"]
+aws_cli_sha256    = "replace-with-reviewed-official-archive-sha256"

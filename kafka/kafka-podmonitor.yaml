@@ -1,0 +1,22 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: kafka-cluster-metrics
+  namespace: monitoring
+  labels:
+    release: lgtm-metrics   # kube-prometheus-stack이 인식하기 위한 필수 라벨[cite: 2]
+spec:
+  selector:
+    matchLabels:
+      strimzi.io/cluster: my-kafka-cluster
+  namespaceSelector:
+    matchNames:
+      - kafka
+  podMetricsEndpoints:
+  - path: /metrics
+    port: tcp-prometheus
+    relabelings:
+    - separator: ;
+      regex: __meta_kubernetes_pod_label_(strimzi_io_.+)
+      replacement: $1
+      action: labelmap
