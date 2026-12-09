@@ -36,5 +36,4 @@ AWS 환경에서 Multi-AZ 네트워크와 EKS 클러스터를 Terraform(IaC)으�
 ---
 
 ## 📌 아키텍처 다이어그램
-<!-- docs/architecture.png 파일을 추가한 뒤 아래 주석을 해제하세요 -->
-<!-- ![Architecture](./docs/architecture.png) -->
+ ![Architecture](./docs/architecture.png)
